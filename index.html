@@ -89,7 +89,7 @@ footer{padding:40px 0 90px;color:#c9c9c9}
 .lb{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:50;display:none;align-items:center;justify-content:center;padding:20px}
 .lb.open{display:flex}.lb img{max-height:90vh;max-width:94vw;border-radius:8px}
 .lb button{position:absolute;background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:50%;width:46px;height:46px;font-size:1.5rem;cursor:pointer}
-.lb .x{top:16px;right:16px}.lb .p{left:14px;top:50%}.lb .n{right:14px;top:50%}
+.lb .cap{position:absolute;left:0;right:0;bottom:14px;margin:0;padding:0 70px;text-align:center;color:#fff;font-size:.95rem}.lb .cap:empty{display:none}.lb .x{top:16px;right:16px}.lb .p{left:14px;top:50%}.lb .n{right:14px;top:50%}
 </style>
 </head>
 <body>
@@ -192,15 +192,19 @@ footer{padding:40px 0 90px;color:#c9c9c9}
 </div></footer>
 
 <div class="callbar"><a class="btn" href="tel:+19072521374">Call Now</a><a class="btn ghost" href="#contact">Free Estimate</a></div>
-<div class="lb" id="lb" role="dialog" aria-label="Photo viewer"><button class="x" aria-label="Close">&times;</button><button class="p" aria-label="Previous">&#8249;</button><img alt=""><button class="n" aria-label="Next">&#8250;</button></div>
+<div class="lb" id="lb" role="dialog" aria-label="Photo viewer"><button class="x" aria-label="Close">&times;</button><button class="p" aria-label="Previous">&#8249;</button><img alt=""><button class="n" aria-label="Next">&#8250;</button><p class="cap"></p></div>
 
 <script>
 document.getElementById('y').textContent=new Date().getFullYear();
 const FALLBACK=[3,2,6,4,8,10,12,13,5,11,1,7,9].map(i=>'assets/web/gallery-'+i+'.jpg');
-let IMGS=FALLBACK;
+const GALLERY_FEED='https://app.tazfenceandyard.com/public/gallery.json';
+const asItem=src=>({src,thumb:src.replace(/\.jpg$/,'-thumb.jpg'),cap:''});
+let IMGS=FALLBACK.map(asItem);
+// Owner-managed photos (from the Tazmanian app). If the feed is empty or unreachable the built-in photos below are shown, so the gallery is never blank.
+const feedP=fetch(GALLERY_FEED,{signal:AbortSignal.timeout(5000)}).then(r=>r.ok?r.json():null).then(d=>{const ok=u=>typeof u==='string'&&u.startsWith('https://app.tazfenceandyard.com/public/gallery/');const l=(d&&Array.isArray(d.photos)?d.photos:[]).filter(p=>ok(p.image)&&ok(p.thumb)).map(p=>({src:p.image,thumb:p.thumb,cap:String(p.caption||'').slice(0,140)}));return l.length?l:null}).catch(()=>null);
 function fill(b,o){const t=document.getElementById(b+'Title'),d=document.getElementById(b+'Desc'),u=document.getElementById(b+'List');if(!t||!o)return;t.textContent=o.title||'';d.textContent=o.desc||'';u.innerHTML='';(o.items||[]).forEach(x=>{const li=document.createElement('li');li.textContent=x;u.appendChild(li)})}
-function renderGallery(){const g=document.getElementById('galleryGrid');g.innerHTML='';IMGS.forEach((src,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label','View project photo '+(i+1));const im=new Image();im.src=src.replace(/\.jpg$/,'-thumb.jpg');im.alt='Fence project on the Kenai Peninsula, photo '+(i+1);im.loading='lazy';im.onerror=()=>{im.onerror=null;im.src=src};b.appendChild(im);b.onclick=()=>openLb(i);g.appendChild(b)})}
-fetch('content.site.json').then(r=>r.json()).then(d=>{
+function renderGallery(){const g=document.getElementById('galleryGrid');g.innerHTML='';IMGS.forEach((it,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',it.cap?'View photo: '+it.cap:'View project photo '+(i+1));const im=new Image();im.src=it.thumb;im.alt=it.cap||('Fence project on the Kenai Peninsula, photo '+(i+1));im.loading='lazy';im.onerror=()=>{im.onerror=null;im.src=it.src};b.appendChild(im);b.onclick=()=>openLb(i);g.appendChild(b)})}
+const contentP=fetch('content.site.json').then(r=>r.json()).then(d=>{
   if(d.hero?.headline)document.getElementById('heroHeadline').textContent=d.hero.headline;
   if(d.hero?.paragraph)document.getElementById('heroPara').textContent=d.hero.paragraph;
   const c=document.getElementById('ctaPrimary');if(d.hero?.primary_cta?.label)c.textContent=d.hero.primary_cta.label;if(d.hero?.primary_cta?.tel)c.href='tel:'+d.hero.primary_cta.tel;
@@ -208,12 +212,13 @@ fetch('content.site.json').then(r=>r.json()).then(d=>{
   fill('svc1',d.services?.fencing);fill('svc2',d.services?.gate_repairs);fill('svc3',d.services?.yard);fill('svc4',d.services?.repairs);
   if(d.areas?.ak){document.getElementById('akTitle').textContent=d.areas.ak.title||'';document.getElementById('akDesc').textContent=d.areas.ak.desc||''}
   if(d.contact?.hours)document.getElementById('hoursLine').innerHTML='<strong>Hours:</strong> '+d.contact.hours.replace(/[<>&]/g,'');
-  if(Array.isArray(d.gallery?.images)&&d.gallery.images.length)IMGS=d.gallery.images;
+  if(Array.isArray(d.gallery?.images)&&d.gallery.images.length)IMGS=d.gallery.images.map(asItem);
   if(d.branding?.site_title){['siteTitle','footerTitle','footerTitle2'].forEach(id=>document.getElementById(id).textContent=d.branding.site_title)}
-}).catch(e=>console.error('content.site.json load error:',e)).finally(renderGallery);
+}).catch(e=>console.error('content.site.json load error:',e));
+Promise.all([contentP,feedP]).then(([,f])=>{if(f)IMGS=f}).finally(renderGallery);
 // lightbox
-const lb=document.getElementById('lb'),lbi=lb.querySelector('img');let cur=0;
-function openLb(i){cur=(i+IMGS.length)%IMGS.length;lbi.src=IMGS[cur];lb.classList.add('open')}
+const lb=document.getElementById('lb'),lbi=lb.querySelector('img'),lbc=lb.querySelector('.cap');let cur=0;
+function openLb(i){cur=(i+IMGS.length)%IMGS.length;lbi.src=IMGS[cur].src;lbi.alt=IMGS[cur].cap;lbc.textContent=IMGS[cur].cap;lb.classList.add('open')}
 lb.querySelector('.x').onclick=()=>lb.classList.remove('open');
 lb.querySelector('.p').onclick=()=>openLb(cur-1);lb.querySelector('.n').onclick=()=>openLb(cur+1);
 lb.addEventListener('click',e=>{if(e.target===lb)lb.classList.remove('open')});
